@@ -6,3 +6,5 @@
 *.dll
 *.zip
 *.d
+__pycache__/
+*.pyc
