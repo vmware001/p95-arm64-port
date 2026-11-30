@@ -19,7 +19,18 @@ log() { echo "$(date '+%F %T') $*" >> $LOG; }
 # boot.  Only one copy may act; the others wait and take over when the active
 # owner dies.  The lock is a directory (mkdir is atomic).  Waiting copies never
 # exit, so init never enters a restart loop.
+#
+# A live pid is NOT proof that the owner is still a watchdog: the lock survives
+# reboots, and the pid it records can be recycled by an unrelated service.
+# That happened on 2026-11-24: the stale pid 280 became mediaserver, kill -0
+# always succeeded, the waiter slept forever and the whole farm (mprime,
+# ddns-go, apn_loop) stayed down for days after the reboot.  Verify that the
+# process behind the recorded pid actually runs this script.
 LOCK=$MP/.watchdog.lock
+watchdog_pid_alive() {
+    [ -n "$1" ] && kill -0 "$1" 2>/dev/null || return 1
+    tr '\0' ' ' < /proc/$1/cmdline 2>/dev/null | grep -q 'farm_watchdog\.sh'
+}
 while true; do
     if mkdir "$LOCK" 2>/dev/null; then
         echo $$ > "$LOCK/pid"
@@ -27,12 +38,14 @@ while true; do
     fi
     owner=$(cat "$LOCK/pid" 2>/dev/null)
     if [ -z "$owner" ]; then
+        # Owner is between mkdir and writing its pid: never steal this lock.
         sleep 5
         continue
     fi
-    if kill -0 "$owner" 2>/dev/null; then
+    if watchdog_pid_alive "$owner"; then
         sleep 60
     else
+        # Owner is gone, or its pid now belongs to an unrelated process.
         rm -rf "$LOCK"
         sleep 5
     fi
@@ -46,6 +59,11 @@ while true; do
     done
     g=$(cat /sys/class/devfreq/dmc/governor 2>/dev/null)
     [ "$g" != "performance" ] && echo performance > /sys/class/devfreq/dmc/governor 2>/dev/null
+
+    # --- optional USB auto-mount (box-local helper, absent on plain installs) ---
+    if [ -f "$MP/usb-mount.sh" ]; then
+        /system/bin/sh "$MP/usb-mount.sh" --once >/dev/null 2>&1 || true
+    fi
 
     # --- ddns-go first, so the workstation can reach this box again as soon as
     #     possible after a reboot (only ddns-go is needed for remote access) ---
