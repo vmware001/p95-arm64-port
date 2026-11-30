@@ -35,9 +35,8 @@ fi
 #    AutoPrimeNet's own workdir (upstream PR #51): while other curves of the same
 #    assignment are queued the result goes out with d=0, and only the last curve
 #    (or a found factor) closes the 50-curve assignment.  This program only
-#    reports results, so hand AutoPrimeNet a fresh copy of mprime's queue with
-#    the "[Worker #N]" section headers stripped (it logs those as bad lines).
-grep -v '^\[Worker #' "$MP/farm1/worktodo.txt" > "$APN/worktodo.txt" 2>/dev/null
+#    reports results; result_spool.py (step 1) publishes a filtered copy of
+#    mprime's queue to $APN/worktodo.txt for that probe.
 /data/local/linux-env/debian64.sh /usr/bin/python3 "$APN/autoprimenet.py" \
     -w "$APN" -u vm001 --prime95 -r results.json.txt --report-results >> "$LOG" 2>&1
 rc=$?

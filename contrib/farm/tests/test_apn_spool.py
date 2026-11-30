@@ -28,6 +28,8 @@ class ResultSpoolTests(unittest.TestCase):
         spool.SNAPSHOT = str(self.root / ".apn-test-private-snapshot.json.txt")
         spool.SENT = str(self.root / ".apn-test-sent.txt")
         spool.ARCHIVE = str(self.root / ".apn-test-archive.txt")
+        spool.WORKTODO_SOURCE = str(self.farm / "worktodo.txt")
+        spool.WORKTODO_VIEW = str(self.root / ".apn-test-worktodo-view.txt")
 
     def tearDown(self):
         self.temp.cleanup()
@@ -83,6 +85,22 @@ class ResultSpoolTests(unittest.TestCase):
             source.write(b" line}\n")
         self.assertEqual(spool.prepare(), 1)
         self.assertEqual(Path(spool.SNAPSHOT).read_text(encoding="utf-8"), "{partial line}\n")
+
+    def test_worktodo_view_strips_section_headers_and_blank_lines(self):
+        Path(spool.WORKTODO_SOURCE).write_bytes(
+            b"[Worker #1]\n"
+            b"ECM2=aaa,1,2,200000,-1,1000000,100000000,1\n"
+            b"\n"
+            b"ECM=bbb,1,2,200001,-1,1000000,100000000,1\n"
+            b"\n"
+            b"[Worker #2]\n"
+        )
+        spool.sync_worktodo_view()
+        self.assertEqual(
+            Path(spool.WORKTODO_VIEW).read_bytes(),
+            b"ECM2=aaa,1,2,200000,-1,1000000,100000000,1\n"
+            b"ECM=bbb,1,2,200001,-1,1000000,100000000,1\n",
+        )
 
 
 if __name__ == "__main__":

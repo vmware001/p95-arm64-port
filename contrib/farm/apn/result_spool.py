@@ -12,6 +12,10 @@ JOURNAL = os.path.join(APN, "results.pending.json")
 SNAPSHOT = os.path.join(APN, "results.json.txt")
 SENT = os.path.join(APN, "results_sent.txt")
 ARCHIVE = os.path.join(FARM, "results.submitted.json.txt")
+# AutoPrimeNet reads a Prime95-style worktodo file in its own workdir to decide
+# whether a multi-curve ECM assignment still has curves queued (upstream PR #51).
+WORKTODO_SOURCE = os.path.join(FARM, "worktodo.txt")
+WORKTODO_VIEW = os.path.join(APN, "worktodo.txt")
 
 
 def read_lines(path):
@@ -20,6 +24,28 @@ def read_lines(path):
             return [line.rstrip("\r\n") for line in f if line.strip()]
     except FileNotFoundError:
         return []
+
+
+def sync_worktodo_view(source=None, view=None):
+    """Publish mprime's queue for AutoPrimeNet's remaining-curve (d=) probe.
+
+    mprime owns the farm queue, so AutoPrimeNet cannot read it directly: its
+    parser logs the "[Worker #N]" section headers and blank lines as bad lines.
+    Publish a filtered copy before each report run; mprime's file is only read.
+    """
+    source = WORKTODO_SOURCE if source is None else source
+    view = WORKTODO_VIEW if view is None else view
+    try:
+        with open(source, encoding="utf-8", errors="replace") as f:
+            lines = [line.rstrip("\r\n") for line in f]
+    except FileNotFoundError:
+        lines = []
+    tmp = view + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        for line in lines:
+            if line.strip() and not line.lstrip().startswith("["):
+                f.write(line + "\n")
+    os.replace(tmp, view)
 
 
 def atomic_json(path, value):
@@ -78,6 +104,7 @@ def stage():
 
 def prepare():
     """Fold ledger-confirmed lines into the journal, then publish a retry snapshot."""
+    sync_worktodo_view()
     journal = load_journal()
     if journal is None:
         journal = stage()
