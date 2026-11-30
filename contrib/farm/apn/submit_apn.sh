@@ -28,13 +28,16 @@ fi
 [ -s "$APN/results.json.txt" ] || { log "no new results"; exit 0; }
 
 # 2) submit the private durable snapshot through AutoPrimeNet.
-#    AutoPrimeNet decides the "d=" flag of an ECM result from the worktodo lines
-#    still queued for the same assignment; here the queue is mprime's worktodo,
-#    not AutoPrimeNet's, so point it at the farm file (patched AutoPrimeNet:
-#    APN_ECM_REMAINING_WORKTODO).  Without this every ECM result is sent with
-#    d=1, PrimeNet closes the 50-curve assignment after the first curve and the
-#    other 49 curves come back as "error 43: invalid assignment key".
-APN_ECM_REMAINING_WORKTODO="$MP/farm1/worktodo.txt" \
+#    Upstream AutoPrimeNet (dev, commit aca2b99 / PR #49) selects the
+#    Prime95/MPrime program profile with --prime95 and sends the untrusted
+#    (dummy) security parameters, so report-only submission needs no local patch.
+#    The "d=" flag of an ECM result is decided from the worktodo lines in
+#    AutoPrimeNet's own workdir (upstream PR #51): while other curves of the same
+#    assignment are queued the result goes out with d=0, and only the last curve
+#    (or a found factor) closes the 50-curve assignment.  This program only
+#    reports results, so hand AutoPrimeNet a fresh copy of mprime's queue with
+#    the "[Worker #N]" section headers stripped (it logs those as bad lines).
+grep -v '^\[Worker #' "$MP/farm1/worktodo.txt" > "$APN/worktodo.txt" 2>/dev/null
 /data/local/linux-env/debian64.sh /usr/bin/python3 "$APN/autoprimenet.py" \
     -w "$APN" -u vm001 --prime95 -r results.json.txt --report-results >> "$LOG" 2>&1
 rc=$?

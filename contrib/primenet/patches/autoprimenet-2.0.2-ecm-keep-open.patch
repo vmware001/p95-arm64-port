@@ -1,3 +1,7 @@
+OBSOLETE with upstream dev commit aca2b99 (2026-11-29): merged as PR #51
+(2026-11-17) - upstream now sends d=0 while another curve of the same
+assignment is queued. Keep only for AutoPrimeNet 2.0.2 deployments.
+
 Local patch for AutoPrimeNet 2.0.2 (apply AFTER
 autoprimenet-2.0.2-prime95-report-only.patch and
 autoprimenet-2.0.2-untrusted-fetch.patch).

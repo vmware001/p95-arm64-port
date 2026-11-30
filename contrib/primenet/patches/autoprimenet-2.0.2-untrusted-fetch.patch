@@ -1,3 +1,7 @@
+OBSOLETE with upstream dev commit aca2b99 (2026-11-29): merged as PR #49, the
+new --prime95 profile uses the untrusted security parameters by default, so the
+hidden --untrusted option no longer exists. Keep only for AutoPrimeNet 2.0.2.
+
 Local patch for AutoPrimeNet 2.0.2 (apply AFTER
 autoprimenet-2.0.2-prime95-report-only.patch).
 

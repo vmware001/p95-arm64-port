@@ -26,14 +26,15 @@ Self-contained scripts that run **on the device** (no PC required):
     pending line appears in AutoPrimeNet's handled-results ledger. Interrupted
     submissions resume the journal after restart, and concurrent mprime appends
     beyond the staged byte range remain for the next batch. Confirmed lines are
-    copied to `farm1/results.submitted.json.txt`. Uses trusted-client report-only
-    mode (server accepts the signature for result reporting);
+    copied to `farm1/results.submitted.json.txt`. Reports through the upstream
+    `--prime95` profile (untrusted security parameters, which PrimeNet accepts
+    for result reporting in the normal security state);
   * `fetch_assignments.sh` — when the farm worktodo drops below `MIN_TASKS`
     (default 16 task lines = about two days of work at the observed ~8 ECM curves/day), asks AutoPrimeNet for ECM assignments in the
     normal security state, using the Prime95/MPrime program identity with the
-    **untrusted** (dummy) security parameters (`--prime95 --untrusted`; the
-    reimplemented trusted-client signature is rejected by PrimeNet on `ga`
-    requests, see `../primenet/README.md`), restricted to exponents
+    **untrusted** (dummy) security parameters (`--prime95`; the reimplemented
+    trusted-client signature is rejected by PrimeNet on `ga` requests, see
+    `../primenet/README.md`), restricted to exponents
     `EXP_LO`-`EXP_HI` (100k-400k by default, i.e. the cheap 16K-FFT ECM work);
   * `merge_fetch.py` — splits each fetched assignment into single-curve worktodo
     lines (50 curves -> 50 lines, so the four workers can share them) and atomically publishes
@@ -57,6 +58,9 @@ Self-contained scripts that run **on the device** (no PC required):
   /data/adb/mprime/apn/prime.ini         registration: ComputerGUID + CPU info
                                          (created by the one-time registration command)
   /data/adb/mprime/apn/results_sent.txt  AutoPrimeNet's ledger of handled result lines
+  /data/adb/mprime/apn/worktodo.txt      filtered copy of farm1/worktodo.txt, regenerated
+                                         before each report run so AutoPrimeNet can keep
+                                         multi-curve ECM assignments open (its d= flag)
   /data/adb/mprime/apn/results.cursor     byte offset checkpoint into append-only farm results
   /data/adb/mprime/apn/results.pending.json  durable in-flight batch and ledger baseline
   /data/adb/mprime/apn/result_spool.py   stage/reconcile append-only result batches

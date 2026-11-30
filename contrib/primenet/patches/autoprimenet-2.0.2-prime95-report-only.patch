@@ -1,3 +1,7 @@
+OBSOLETE with upstream dev commit aca2b99 (2026-11-29): merged as PR #49, the
+current upstream already provides --prime95 as a documented program profile.
+Keep this file only for AutoPrimeNet 2.0.2 deployments.
+
 diff --git a/autoprimenet.py b/autoprimenet.py
 index 8f7af6e..f0e8427 100644
 --- a/autoprimenet.py

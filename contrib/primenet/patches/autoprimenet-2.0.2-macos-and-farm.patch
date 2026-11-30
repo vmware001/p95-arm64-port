@@ -1,3 +1,9 @@
+OBSOLETE (mostly) for upstream dev commit aca2b99 (2026-11-29): the farm half
+(APN_ECM_REMAINING_WORKTODO) was replaced by upstream PR #51, which reads the
+remaining curves from AutoPrimeNet's own worktodo file (see submit_apn.sh).
+The macOS libcrypto guard is still not upstream; rebase it if AutoPrimeNet is
+ever run with the macOS system Python.
+
 AutoPrimeNet 2.0.2: macOS libcrypto stub + farm ECM "remaining worktodo" queue
 =============================================================================
 

@@ -81,7 +81,7 @@ mkdir -p "$POOL"
 log "farm has $tasks task lines (< $MIN_TASKS), fetching $FETCH_N assignment(s), exps $EXP_LO-$EXP_HI"
 date +%s > "$STAMP"
 /data/local/linux-env/debian64.sh /usr/bin/python3 "$APN/autoprimenet.py" \
-    -w "$POOL" -u vm001 --prime95 --untrusted -T 5 \
+    -w "$POOL" -u vm001 --prime95 -T 5 \
     --min-exp "$EXP_LO" --max-exp "$EXP_HI" -n "$FETCH_N" -t 0 \
     -r results.json.txt --no-version-check >> "$LOG" 2>&1
 rc=$?
