@@ -10,6 +10,10 @@ Self-contained scripts that run **on the device** (no PC required):
   50 MB. A singleton lock (`/data/adb/mprime/.watchdog.lock`) keeps exactly one
   copy active: the box's init has been seen to start several copies of the
   service at boot, the extra copies wait and take over if the active one dies.
+  The lock survives reboots, so a recorded pid is trusted only while that pid
+  still runs this script; a recycled pid (after the 2026-11-24 reboot a stale
+  pid belonged to `mediaserver`, which kept the whole farm down) is treated as
+  a stale lock.
 - `apn/` — **full PrimeNet automation runs on the box itself** (AutoPrimeNet,
   PrimeNet v5 API), in both directions:
   * `apn_loop.sh` — every 30 min calls `submit_apn.sh` and
