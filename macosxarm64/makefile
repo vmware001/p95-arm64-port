@@ -74,22 +74,19 @@ EXE  = mprime
 
 all: $(EXE)
 
-# The two gwnum archives are built from the shared ARM64 C port.  "force"
-# makes the sub-make run on every build (it is cheap when nothing changed);
-# without it the archives would never be rebuilt once they exist.
-$(GWNUM_LIBDIR)/gwnum.a $(GWNUM_LIBDIR)/polymult.a: force
+# One shared prerequisite runs the sub-make once, even when make -j builds
+# both archives. The archive rules then verify that each expected output exists.
+$(GWNUM_LIBDIR)/gwnum.a $(GWNUM_LIBDIR)/polymult.a: build-gwnum-archives
+	@test -f $@
+
+build-gwnum-archives: force
 	$(MAKE) -C ../gwnum -f Makefile.arm64 ARCH=macos APPLE_CPU="$(APPLE_CPU)" \
 		OBJDIR="$(CURDIR)/obj-gwnum" LIBDIR="$(CURDIR)"
 
 force:
 
-$(EXE): security $(OBJS) $(FACTOROBJ) $(GWNUM_LIBDIR)/gwnum.a $(GWNUM_LIBDIR)/polymult.a
+$(EXE): $(OBJS) $(FACTOROBJ) $(GWNUM_LIBDIR)/gwnum.a $(GWNUM_LIBDIR)/polymult.a
 	$(ENVP) $(CPP) $(LFLAGS) -o $(EXE) $(OBJS) $(FACTOROBJ) $(LIBS)
-
-# Upstream ships empty "trial version" stubs for the closed-source security
-# code; the shared makefiles create them with touch.  Do the same, portably.
-security:
-	-touch ../security.h ../security.c ../secure5.c
 
 cJSON.o: ../cJSON.c
 	$(ENVP) $(CC) $(CFLAGS) -c ../cJSON.c -o cJSON.o
@@ -121,4 +118,4 @@ distclean: clean
 # without it editing ../commonc.c only relinks while prime.o stays stale.
 -include $(OBJS:.o=.d) $(FACTOROBJ:.o=.d)
 
-.PHONY: all clean distclean security force
+.PHONY: all clean distclean force build-gwnum-archives

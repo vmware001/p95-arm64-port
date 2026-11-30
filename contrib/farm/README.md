@@ -15,13 +15,15 @@ Self-contained scripts that run **on the device** (no PC required):
   * `apn_loop.sh` — every 30 min calls `submit_apn.sh` and
     `fetch_assignments.sh`; started by `farm_watchdog.sh` and restarted by it
     if it dies (so it comes back automatically after a reboot);
-  * `submit_apn.sh` — snapshots `farm1/results.json.txt` into the AutoPrimeNet
-    workdir, submits the new lines inside the arm64 Debian chroot
-    (`/data/local/debian64`, Python 3.11 + `python3-requests`) and then runs
-    `trim_results.py`, which moves the handled lines to
-    `farm1/results.submitted.json.txt` and keeps the rest for the next attempt.
-    Uses the trusted-client report-only mode (server accepts the signature for
-    result reporting);
+  * `submit_apn.sh` — calls `result_spool.py` to stage complete newline-terminated
+    records from mprime's append-only `farm1/results.json.txt` into a durable
+    pending journal and private AutoPrimeNet snapshot. The source file is never
+    locked, truncated, or rewritten: a byte cursor advances only after every
+    pending line appears in AutoPrimeNet's handled-results ledger. Interrupted
+    submissions resume the journal after restart, and concurrent mprime appends
+    beyond the staged byte range remain for the next batch. Confirmed lines are
+    copied to `farm1/results.submitted.json.txt`. Uses trusted-client report-only
+    mode (server accepts the signature for result reporting);
   * `fetch_assignments.sh` — when the farm worktodo drops below `MIN_TASKS`
     (default 16 task lines = about two days of work at the observed ~8 ECM curves/day), asks AutoPrimeNet for ECM assignments in the
     normal security state, using the Prime95/MPrime program identity with the
@@ -30,10 +32,17 @@ Self-contained scripts that run **on the device** (no PC required):
     requests, see `../primenet/README.md`), restricted to exponents
     `EXP_LO`-`EXP_HI` (100k-400k by default, i.e. the cheap 16K-FFT ECM work);
   * `merge_fetch.py` — splits each fetched assignment into single-curve worktodo
-    lines (50 curves -> 50 lines, so the four workers can share it) and appends
+    lines (50 curves -> 50 lines, so the four workers can share them) and atomically publishes
     them to `farm1/worktodo.add`, always filling the least-loaded worker first.
-    mprime merges `worktodo.add` into `worktodo.txt` on its next save timer
-    (<= 10-30 min) and picks the new lines up without a restart;
+    It recovers nonempty pool work before a new API fetch, and skips curve lines
+    already visible in `worktodo.txt` to avoid re-queuing matching curves that remain visible in the queue.
+    Merge waits for mprime to consume an existing add file, then
+     publishes a complete add file without overwriting one that mprime may be
+     reading. mprime merges `worktodo.add` into `worktodo.txt` on its next save
+    timer (<= 10-30 min) and picks the new lines up without a restart. Queue
+    publication is not transactional with mprime: if it consumes and completes
+    a curve before a failed merge can recover, that line is no longer observable
+    and may be queued again after a sufficiently long interruption.
   * logs: `/data/adb/mprime/apn/{loop,submit,fetch,autoprimenet}.log`.
 
   Deployment layout on the box (registration details in `../primenet/README.md`):
@@ -44,11 +53,14 @@ Self-contained scripts that run **on the device** (no PC required):
   /data/adb/mprime/apn/prime.ini         registration: ComputerGUID + CPU info
                                          (created by the one-time registration command)
   /data/adb/mprime/apn/results_sent.txt  AutoPrimeNet's ledger of handled result lines
+  /data/adb/mprime/apn/results.cursor     byte offset checkpoint into append-only farm results
+  /data/adb/mprime/apn/results.pending.json  durable in-flight batch and ledger baseline
+  /data/adb/mprime/apn/result_spool.py   stage/reconcile append-only result batches
   /data/adb/mprime/apn/pool/             AutoPrimeNet workdir for assignment fetching
-  /data/adb/mprime/apn/{submit_apn.sh,fetch_assignments.sh,apn_loop.sh,trim_results.py,merge_fetch.py}
+  /data/adb/mprime/apn/{submit_apn.sh,fetch_assignments.sh,apn_loop.sh,result_spool.py,trim_results.py,merge_fetch.py}
   /data/adb/mprime/farm1/worktodo.txt            mprime work spool (single curve per line)
   /data/adb/mprime/farm1/worktodo.add            new assignments from fetch_assignments.sh
-  /data/adb/mprime/farm1/results.json.txt        mprime result spool (trimmed after submission)
+  /data/adb/mprime/farm1/results.json.txt        mprime append-only result spool (never rewritten by APN)
   /data/adb/mprime/farm1/results.submitted.json.txt   archive of everything handled
   ```
 

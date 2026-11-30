@@ -527,7 +527,7 @@ uint64_t polymult_mem_required (
 	ASSERTG (pmdata->num_threads >= 1);
 
 	// Determine the complex vector size in bytes
-	int complex_vector_size = complex_vector_size_in_doubles (pmdata->cpu_flags);
+	int complex_vector_size = complex_vector_size_in_bytes (pmdata->cpu_flags);
 
 	// Adjust sizes due to RLPs.  Calculate the output size assuming no monic inputs.
 	adjusted_invec1_size = (options & POLYMULT_INVEC1_RLP) ? 2 * invec1_size - 1 : invec1_size;
@@ -640,8 +640,8 @@ void polymult_default_tuning (
 	uint32_t L2_CACHE_SIZE,		// Optimize FFTs to fit in this size cache (number is in KB).  Default is 256KB.
 	uint32_t L3_CACHE_SIZE)		// Optimize FFTs to fit in this size cache (number is in KB).  Default is 6144KB (6MB).
 {
-	// Calculate doubles in a complex vector
-	int complex_vector_size = complex_vector_size_in_doubles (pmdata->cpu_flags);
+	// Calculate bytes in a complex vector
+	int complex_vector_size = complex_vector_size_in_bytes (pmdata->cpu_flags);
 
 	// Multi-threading lines has an inefficiency if number of threads does not divide number of lines.  For example, if there are 9 lines (gwnum FFT size 64)
 	// and eight threads, then 8 threads each do 1 line followed by 1 thread doing a line a 7 threads being idle.
@@ -649,14 +649,14 @@ void polymult_default_tuning (
 	double mt_line_efficiency = (double) pmdata->num_lines / (double) lines_we_could_process;
 
 	// Determine the maximum one pass FFT size.  Since there is some overhead associated with two-pass FFTs, we arbitarily start two pass FFTs when
-	// FFT data is 4 times the size of the L2 cache.  For 256KB L2 cache with no AVX-512 support, that translates to 262144 * 4 / 64 / 2 = 8192 fft size.
+	// FFT data is 4 times the size of the L2 cache.  For a 128-bit complex vector (32 bytes) and 256KB L2 cache, this is 262144 * 4 / 32 / 2 = 16384.
 	pmdata->two_pass_start = L2_CACHE_SIZE * 4 * (1024 / complex_vector_size) / 2;
 
 	// Determine the maximum size of pass 2 in two-pass FFTs.  Since we try to make pass 1 size and pass 2 size roughly equal, this setting will only
 	// make a difference for FFT sizes larger than max_pass2_size^2.  My thinking here is to find the FFT size that will fit in the L2 cache, so that pass 2
 	// is very efficient and only pass 1 pays for cache miss penalties.  This could be wrong, and requires further investigation.  Perhaps three pass
 	// FFTs would be a better choice.  Remember an FFT multiplication typically processes two inputs with the output written back to one of the inputs.
-	// For 256KB L2 cache with no AVX-512 support, that translates to 262144 / 64 / 2 = 2048 fft size.
+	// For a 128-bit complex vector (32 bytes) and 256KB L2 cache, this is 262144 / 32 / 2 = 4096.
 	pmdata->max_pass2_size = L2_CACHE_SIZE * (1024 / complex_vector_size) / 2;
 
 	// Guess at a good FFT size to switch from multi-threading lines (each thread does its own FFT on a separate line of data) vs.

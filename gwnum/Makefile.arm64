@@ -11,9 +11,10 @@
 #     there is no AVX, FMA3 or AVX-512 implementation on ARM64, and the
 #     converted sources contain none.
 #
-# Default build: cross compile a static aarch64-linux-musl library with zig.
-#   mingw32-make -f Makefile.arm64                     (Windows host)
-#   make -f Makefile.arm64                             (Linux host, zig on PATH)
+# Default build: native aarch64 Linux uses gcc; Windows cross-compiles with zig.
+#   mingw32-make -f Makefile.arm64                     (Windows host, zig on PATH)
+#   make -f Makefile.arm64                             (native aarch64 Linux host)
+# Set CROSS=1 TARGET=aarch64-linux-musl to cross-compile with zig elsewhere.
 #
 # Native x86-64 build of the *same* C sources (math validation only; the
 # host build is how the asm->C conversion is proven numerically correct):
@@ -28,13 +29,21 @@ ARCH ?= arm64
 
 # ---- toolchain defaults (only used when the variable is not set by user) ---
 
-ZIG ?= D:/data/code/p95/_tools/zig-x86_64-windows-0.15.1/zig.exe
+ZIG ?= zig
 MINGW_BIN ?= C:/ProgramData/chocolatey/lib/mingw/tools/install/mingw64/bin
+CROSS ?= $(if $(filter Windows_NT,$(OS)),1,0)
 
 ifeq ($(ARCH),arm64)
-  DEF_CC  = $(ZIG) cc -target aarch64-linux-musl
-  DEF_CXX = $(ZIG) c++ -target aarch64-linux-musl
-  DEF_AR  = $(ZIG) ar
+  ifeq ($(CROSS),1)
+    TARGET ?= aarch64-linux-musl
+    DEF_CC  = $(ZIG) cc -target $(TARGET)
+    DEF_CXX = $(ZIG) c++ -target $(TARGET)
+    DEF_AR  = $(ZIG) ar
+  else
+    DEF_CC  = gcc
+    DEF_CXX = g++
+    DEF_AR  = ar
+  endif
 else ifeq ($(ARCH),macos)
   # Native Apple Silicon build, run on the Mac itself (no cross compiler).
   # Apple clang supports the GCC vector extensions the gwnum_c1 port uses and
@@ -209,7 +218,8 @@ endif
 vpath %.c r4 hg x
 vpath %.cpp .
 
-DEPS = $(OBJS:.o=.d)
+DEPS = $(sort $(OBJS) $(POLY_OBJS))
+DEPS := $(DEPS:.o=.d)
 
 # ---- rules -----------------------------------------------------------------
 
@@ -252,7 +262,8 @@ endif
 # No POLYMULT_FORCE_SCALAR: polymult.c selects its SSE2 code paths and the
 # 128-bit vector layout that matches gwnum on ARM64.
 $(OBJDIR)/polymult_sse2.o: polymult.c polymult.h arm64_sse2.h | $(OBJDIR)
-	$(CC) -O2 -ffp-contract=on -Iqd -DSSE2 -c polymult.c -o $@
+	$(CC) $(CFLAGS) $(DEPFLAGS) -DSSE2 -c polymult.c -o $@
+
 print-config:
 	@echo "ARCH     = $(ARCH)"
 	@echo "CC       = $(CC)"

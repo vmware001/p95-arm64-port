@@ -7,8 +7,8 @@ per worktodo line, so this script:
 
 * splits every fetched assignment into single-curve lines (50 curves -> 50 lines,
   so the four workers can share an assignment / load-balance),
-* appends them to ``worktodo.add`` grouped by worker section, always filling the
-  currently least-loaded worker first,
+* publishes a complete ``worktodo.add`` grouped by worker section, always
+  filling the currently least-loaded worker first,
 * archives the fetched assignment lines and clears the pool.
 
 mprime merges ``worktodo.add`` into ``worktodo.txt`` on its next save-files timer
@@ -19,6 +19,8 @@ Runs inside the arm64 Debian chroot, where /data/adb/mprime is bind-mounted.
 import datetime
 import os
 import re
+import tempfile
+from collections import Counter
 
 MP = "/data/adb/mprime"
 POOL = os.path.join(MP, "apn", "pool")
@@ -71,6 +73,11 @@ def split_curves(line):
     return [",".join(parts[:7] + ["1"]) for _ in range(curves)]
 
 
+def queue_key(line):
+    # mprime serializes both ECM spellings back as ECM= after importing.
+    return "ECM=" + line[len("ECM2="):] if line.startswith("ECM2=") else line
+
+
 def main():
     fetched = [line.strip() for line in read_lines(POOL_WORKTODO) if TASK_RE.match(line.strip())]
     if not fetched:
@@ -80,24 +87,53 @@ def main():
     new_lines = []
     for line in fetched:
         new_lines.extend(split_curves(line))
-    order, counts = section_depths([WORKTODO, WORKTODO_ADD])
+
+    # mprime reads and then unlinks the add file. Never append to it or sample
+    # both queues during that transition, when a line might be counted twice.
+    if any(os.path.exists(path) for path in (WORKTODO_ADD, WORKTODO_ADD + ".txt")):
+        print("merge: waiting for mprime to import worktodo.add")
+        return 0
+    queued = Counter(
+        queue_key(line.strip()) for line in read_lines(WORKTODO) if TASK_RE.match(line.strip())
+    )
+    to_add = []
+    for line in new_lines:
+        key = queue_key(line)
+        if queued[key]:
+            queued[key] -= 1
+        else:
+            to_add.append(line)
+
+    order, counts = section_depths([WORKTODO])
     if not order:
         order, counts = ["Worker #1"], {"Worker #1": 0}
 
     buckets = {section: [] for section in order}
     load = dict(counts)
-    for line in new_lines:
+    for line in to_add:
         section = min(order, key=lambda name: load[name])
         buckets[section].append(line)
         load[section] += 1
 
-    with open(WORKTODO_ADD, "a", encoding="utf-8", newline="\n") as f:
-        for section in order:
-            if not buckets[section]:
-                continue
-            f.write("[%s]\n" % section)
-            for line in buckets[section]:
-                f.write(line + "\n")
+    if to_add:
+        # Publish a complete file atomically and only if the name is vacant.
+        # Replacing or appending to an existing file races mprime's unlink.
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="\n", dir=os.path.dirname(WORKTODO_ADD)
+        ) as f:
+            for section in order:
+                if not buckets[section]:
+                    continue
+                f.write("[%s]\n" % section)
+                for line in buckets[section]:
+                    f.write(line + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+            try:
+                os.link(f.name, WORKTODO_ADD)
+            except FileExistsError:
+                print("merge: worktodo.add became occupied; retaining pool")
+                return 0
 
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with open(ARCHIVE, "a", encoding="utf-8", newline="\n") as f:
@@ -110,12 +146,12 @@ def main():
         open(results, "w", encoding="utf-8").close()
 
     print(
-        "merge: %d assignment(s) -> %d curve line(s) -> %s (%s)"
+        "merge: %d assignment(s) -> %d curve line(s) queued -> %s (%s)"
         % (
             len(fetched),
-            len(new_lines),
-            ", ".join("%s +%d" % (section, len(buckets[section])) for section in order),
+            len(to_add),
             os.path.basename(WORKTODO_ADD),
+            ", ".join("%s +%d" % (section, len(buckets[section])) for section in order),
         )
     )
     return 0

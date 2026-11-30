@@ -126,6 +126,7 @@ BASEFLAGS    = -I.. -I../gwnum $(DEPS_INC) $(BOOST_INC) -std=gnu99 $(COMMON_DEFS
 	       -Wno-unused-result -O2 -ffp-contract=on
 CPPBASEFLAGS = -I.. -I../gwnum $(DEPS_INC) $(BOOST_INC) -std=c++11 $(COMMON_DEFS) \
 	       -Wno-unused-result -O2 -ffp-contract=on
+DEPFLAGS = -MMD -MP
 
 LIBS = ../gwnum/gwnum.a ../gwnum/polymult.a $(DEPS_LIBS) $(SYSLIBS)
 
@@ -150,31 +151,37 @@ endif
 
 all: $(EXE)
 
-$(EXE): $(LINUXOBJS) $(FACTOROBJ)
+$(EXE): $(LINUXOBJS) $(FACTOROBJ) ../gwnum/gwnum.a ../gwnum/polymult.a
 	$(CPP) $(LDFLAGS) -o $(EXE) $(LINUXOBJS) $(FACTOROBJ) $(LIBS)
 
 %.o: %.c
-	$(CC) $(BASEFLAGS) -c $< -o $@
+	$(CC) $(BASEFLAGS) $(DEPFLAGS) -c $< -o $@
 
 %.o: %.cpp
-	$(CPP) $(CPPBASEFLAGS) -c $< -o $@
+	$(CPP) $(CPPBASEFLAGS) $(DEPFLAGS) -c $< -o $@
 
-cJSON.o:
-	$(CC) $(BASEFLAGS) -c ../cJSON.c -o $@
+cJSON.o: ../cJSON.c
+	$(CC) $(BASEFLAGS) $(DEPFLAGS) -c ../cJSON.c -o $@
 
-ecm.o:
-	$(CPP) $(CPPBASEFLAGS) -c ../ecm.cpp -o $@
+ecm.o: ../ecm.cpp
+	$(CPP) $(CPPBASEFLAGS) $(DEPFLAGS) -c ../ecm.cpp -o $@
 
-exponentiate.o:
-	$(CC) $(BASEFLAGS) -c ../exponentiate.c -o $@
+exponentiate.o: ../exponentiate.c
+	$(CC) $(BASEFLAGS) $(DEPFLAGS) -c ../exponentiate.c -o $@
 
-pair.o:
-	$(CPP) $(CPPBASEFLAGS) -c ../pair.cpp -o $@
+pair.o: ../pair.cpp
+	$(CPP) $(CPPBASEFLAGS) $(DEPFLAGS) -c ../pair.cpp -o $@
 
-pm1prob.o:
-	$(CC) $(BASEFLAGS) -c ../pm1prob.c -o $@
+pm1prob.o: ../pm1prob.c
+	$(CC) $(BASEFLAGS) $(DEPFLAGS) -c ../pm1prob.c -o $@
+
+# Some platform sources include shared implementation .c files directly.
+# Keep those included sources in the graph even if compiler depfiles are absent.
+prime.o: ../common.h ../md5.c ../commona.c ../commonb.c ../commonc.c ../primenet.c ../proof_upload.c ../proof_getdata.c ../gwtest.c os_routines.c
+
+-include $(LINUXOBJS:.o=.d) $(FACTOROBJ:.o=.d)
 
 clean:
-	-$(RM) $(LINUXOBJS) $(FACTOROBJ) $(EXE)
+	-$(RM) $(LINUXOBJS) $(FACTOROBJ) $(LINUXOBJS:.o=.d) $(FACTOROBJ:.o=.d) $(EXE)
 
 .PHONY: all clean

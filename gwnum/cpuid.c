@@ -22,6 +22,12 @@
 #ifdef __linux__
 #include <stdio.h>
 #include <unistd.h>	/* PORTING: sysconf (_SC_NPROCESSORS_ONLN) for aarch64 topology */
+#if defined(__aarch64__)
+#include <sys/auxv.h>
+#ifndef HWCAP_CPUID
+#define HWCAP_CPUID (1UL << 11)
+#endif
+#endif
 #endif
 #ifdef __OS2__
 #define INCL_DOSPROFILE
@@ -515,9 +521,9 @@ static void arm64_linux_cpu_info (void)
 		value[0] = 0;
 	if (value[0] != 0) arm64_linux_set_brand (value);
 
-	/* MIDR_EL1 gives the implementer/part number; keep it for cpuid_dump() */
+	/* MIDR_EL1 is readable from EL0 only when Linux advertises HWCAP_CPUID. */
 #if defined(__GNUC__) || defined(__clang__)
-	{
+	if ((getauxval (AT_HWCAP) & HWCAP_CPUID) != 0) {
 		uint64_t midr = 0;
 		__asm__ volatile ("mrs %0, midr_el1" : "=r" (midr));
 		CPU_SIGNATURE = (unsigned int) midr;

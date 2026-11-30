@@ -31,22 +31,9 @@ FETCH_MIN_INTERVAL=${FETCH_MIN_INTERVAL:-86400}
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 
 # At most one PrimeNet "ga" attempt per FETCH_MIN_INTERVAL seconds (default one
-# day).  PrimeNet's anti-abuse rules blocked this box's WAN IP after a day of
-# frequent fetch/unreserve/API tests (2026-11-18: TCP to 209.147.127.187 was
-# dropped for hours while ICMP still worked), so do not hammer it: one attempt a
-# day is enough, a successful fetch queues ~100 curves (several days of work).
+# day). Recovery/merge happens before this throttle so interrupted pool work is
+# never stranded for a day and is never erased before a new API request.
 STAMP=$APN/.last_fetch_attempt
-if [ "$FETCH_MIN_INTERVAL" -gt 0 ] && [ -f "$STAMP" ]; then
-    last=$(cat "$STAMP" 2>/dev/null)
-    case "$last" in ''|*[!0-9]*) last=0 ;; esac
-    now=$(date +%s)
-    if [ $((now - last)) -lt "$FETCH_MIN_INTERVAL" ]; then
-        log "skipping fetch: last attempt $(( (now - last) / 60 )) min ago (< ${FETCH_MIN_INTERVAL}s)"
-        exit 0
-    fi
-fi
-
-
 # 1) make sure the arm64 chroot and the /data/adb/mprime bind mount exist
 /data/local/linux-env/debian64.sh /bin/true 2>/dev/null
 if ! mount | grep -q "$D/data/adb/mprime "; then
@@ -57,6 +44,26 @@ fi
 if ! mount | grep -q "$D/data/adb/mprime "; then
     log "ERROR: /data/adb/mprime bind mount into $D failed"
     exit 3
+fi
+
+# Recover pending assignments before considering a new fetch. The merge may
+# defer if mprime still has a worktodo.add to import. Keep the pool in that case.
+if [ -s "$POOL/worktodo.txt" ]; then
+    /data/local/linux-env/debian64.sh /usr/bin/python3 "$APN/merge_fetch.py" >> "$LOG" 2>&1 || exit $?
+    if [ -s "$POOL/worktodo.txt" ]; then
+        log "pool still has pending work; deferring fetch"
+        exit 0
+    fi
+fi
+
+if [ "$FETCH_MIN_INTERVAL" -gt 0 ] && [ -f "$STAMP" ]; then
+    last=$(cat "$STAMP" 2>/dev/null)
+    case "$last" in ''|*[!0-9]*) last=0 ;; esac
+    now=$(date +%s)
+    if [ $((now - last)) -lt "$FETCH_MIN_INTERVAL" ]; then
+        log "skipping fetch: last attempt $(( (now - last) / 60 )) min ago (< ${FETCH_MIN_INTERVAL}s)"
+        exit 0
+    fi
 fi
 
 # 2) top up only when the farm is running low
@@ -70,7 +77,6 @@ fi
 # 3) one-shot AutoPrimeNet fetch into the pool directory
 mkdir -p "$POOL"
 [ -f "$POOL/prime.ini" ] || cp -f "$APN/prime.ini" "$POOL/prime.ini"
-: > "$POOL/worktodo.txt"
 : > "$POOL/results.json.txt"
 log "farm has $tasks task lines (< $MIN_TASKS), fetching $FETCH_N assignment(s), exps $EXP_LO-$EXP_HI"
 date +%s > "$STAMP"
@@ -82,7 +88,7 @@ rc=$?
 log "AutoPrimeNet fetch rc=$rc"
 [ "$rc" -eq 0 ] || exit "$rc"
 
-# 4) split the fetched curves into single-curve lines and append them to
+# 4) split the fetched curves into single-curve lines and publish them in
 #    worktodo.add (mprime merges that file into worktodo.txt on its own)
 /data/local/linux-env/debian64.sh /usr/bin/python3 "$APN/merge_fetch.py" >> "$LOG" 2>&1
 rc=$?

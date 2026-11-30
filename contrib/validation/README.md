@@ -85,6 +85,26 @@ Two complementary checks:
    and confirm the same outcome is produced (stage 1+2 complete, no factor, no
    FFT-error retries and no "roundoff > 0.40" warnings in run.log).
 
+## ARM64 polymult memory accounting and FFT regression
+
+`polymult_budget.c` checks the NEON byte budget and the thresholds for a 256 KiB
+L2 cache. It then checks every coefficient of products using 8192-point and
+16384-point polynomial FFTs against an independent integer formula. Build from
+this directory with the ARM64 archives and the GMP include/library paths used
+by your mprime build:
+
+```sh
+cc -O2 -I../../gwnum -I"$GMP_PREFIX/include" polymult_budget.c \
+    /path/to/polymult.a /path/to/gwnum.a -L"$GMP_PREFIX/lib" -lgmp -lm -pthread \
+    -lc++ -o polymult_budget  # use -lstdc++ with a GCC build on Linux
+./polymult_budget
+```
+
+Expect `budget=589888`, `two_pass_start=16384`, `max_pass2_size=4096`,
+and exact agreement for all 8191 and 16383 coefficients. This test covers the
+polynomial FFT threshold, while full work-unit and save/restore tests exercise
+mprime's stage-2 selection and checkpointing.
+
 ## Practical notes
 
 - Correctness tests are cheap: all of layer 1 takes < 3 s on the box, layer 2

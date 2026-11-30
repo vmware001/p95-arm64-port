@@ -170,14 +170,17 @@ assignments are 2^70…2^77 at exponents 1.0–1.4e8, i.e. 10^5–10^6 times mor
 | **PRP** (recommended) | `PRP=1,2,216091,-1,0,0` | **53 s**, 0.237 ms/iter (12K FFT), Gerbicz checks 0 errors, `M216091 is a probable prime!`, proof power 5 generated in ~0.5 s (2073 squarings) → best choice |
 | LL | `Test=216091,0,1` | **53 s**, 0.237 ms/iter, `M216091 is prime!` — correct, but legacy vs PRP |
 | ECM | `ECM=1,2,1277,-1,50000,1000000,1` | stage 1 OK (1.36 s, 1.2 M transforms) then **stage 2 dies silently** (no result) |
-| P-1 | `Pminus1=1,2,67,-1,50000,1000000` | stage 1 OK (0.22 s) then fails: `In write_giant, unexpected len == 0 failure` |
+| P-1 | `Pminus1=1,2,67,-1,50000,1000000` | stage 1 OK (0.22 s); a `write_giant len==0` diagnostic appeared during save, but the run completed NF; this is not by itself evidence of arithmetic failure |
 | TF | `Factor=...` | minutes → hours → days per bit level at realistic sizes (see TF table above) |
 
-**ECM and P-1 are currently NOT usable on this port**: their stage-2/state paths fail (the scalar
-`polymult` implementation documented above as unvalidated is the prime suspect; a state-save
-`write_giant len==0` bug also appears for very small moduli).  LL and PRP are the validated paths,
-and **PRP is the recommended work type** (same speed as LL, Gerbicz error checking, cheap proof
-generation; validated correct on the device).
+**Stage-2 coverage is partial.** A later M1277 P-1 run completed stage 2 (29,828 transforms);
+the earlier ECM test still produced no result, and the small-exponent M67 run emitted a
+`write_giant len==0` diagnostic but completed NF. These observations do not establish arithmetic
+failure for all stage-2 sizes or save/restore paths. The M11=2047 case is not a valid missed-factor
+check at B1=50000: for 2047=23×89, the factor orders divide 22 and 88 respectively,
+and both 22 and 88 divide the stage-1 exponent. For a coprime base the GCD is then the full modulus. LL and PRP are the broadly validated paths, and **PRP
+is the recommended work type** (same speed as LL, Gerbicz error checking, cheap proof generation;
+validated correct on the device).
 
 Practical scale on the RK3528 (from `mprime -b`): 3072K FFT = 196 ms/iter with 4 cores.  A current
 GIMPS wavefront PRP (~136M exponent, ~7.5M FFT) would take years on this box; small exponents
@@ -297,16 +300,18 @@ are scriptable, which gives full automatic assign + report:
   device when idle, and upload new `results.json.txt` lines as they appear.
   State (cookies, spool, submitted-result hashes) lives in `PN_STATE`.
 
-### P-1 stage 2 fixed; two bugs remain
-* **Fixed:** P-1 stage 2 used to crash because the scalar polymult layout (one double per
+### P-1 and ECM stage 2 validation status
+* **Fixed:** P-1 stage 2 previously crashed because the scalar polymult layout (one double per
   vector, upstream's 32-bit path) does not match gwnum's ARM64 FFT layout (two doubles).
   New `gwnum/arm64_sse2.h` maps the seven `_mm_*_pd` intrinsics polymult uses to GCC
   vector types (compiled to NEON) and ARM64 builds polymult's SSE2 variant; the
   dispatcher now uses it.  Result: `M1277` P-1 runs stage 2 to completion
   (29828 transforms, 0.132 s).
-* **Remaining:** `In write_giant, unexpected len == 0 failure` in the P-1 state-save path
-  (seen for small exponents M11/M67).  P-1 still "completes" but can report a wrong
-  "no factor" (M11 = 2047 = 23*89 with B1=50000 must find 23/89; it reports NF).
+* The `write_giant len==0` diagnostic was observed in a small-exponent P-1 save path,
+  but the run completed NF. For M11 (2047 = 23 × 89), both 22 and 88 divide the
+  stage-1 exponent at B1=50000, so a coprime base makes the GCD equal the whole
+  modulus. That case cannot establish a missed factor. The save diagnostic is a
+  separate observation that needs a save/restore test.
 * **Fixed (see below):** ECM stage 2 segfaulted right after stage-2 initialization;
   ECM stage 1 was correct (M11: found factor 23).
 
