@@ -215,3 +215,34 @@ from certain TLS stacks** (observed with Python 3.11 / OpenSSL 3.0 from the
 box; Python 3.14 from a Windows host works). Symptom: login succeeds
 (Set-Cookie issued) but the next request is treated as anonymous. This is why
 manual browser submission from a workstation is the primary path.
+
+## 2026-12-03 — 14K FFT selection and the restart memory-arbitration trap
+
+Two operational facts recorded on the farm on this date.
+
+### 14K FFT selection on Cortex-A53 (adopted)
+
+`gwnum.c`'s `calculate_bif()` now maps the 14K FFT to `BIF_I7` on Cortex-A53
+(MIDR part `0xD03`), so farm work in the 256K–297K exponent range uses 14K
+instead of the default 16K. Measured on M264169 (farm frozen, 7 interleaved
+rounds of 1500 full-size multiplies): 16K median **1.0587 ms**, 14K CORE
+**0.9928 ms**, i.e. **+6.64%**. The current `worktodo.txt` has M267643 in that
+range. Correctness gates: the GMP bit-exact checks in `../validation`
+(1600 checks per exponent), known PRP results, and a full P-1 stage 1+2 run.
+See `../experiments/fft-selection-14k/README.md` for the measurements and
+`README-arm64.md` at the tree root for the build-level writeup.
+
+### Restart memory arbitration: the first ECM stage 2 can starve the others
+
+With `Memory=1150` and 4 workers, if a worker enters ECM stage 2 first after a
+restart it takes ~979MB in one go (log: `Using 979MB of memory`). The remaining
+budget is then too small for the other stage-1 workers, so the log repeatedly
+shows `Exceeded limit on number of workers that can use lots of memory.` /
+`Looking for work that uses less memory.`; the symptom is only 1–2 workers
+running while the rest say `No work to do at the present time.  Waiting.`.
+This is mprime's startup ordering, not a crash: when that stage 2 ends the
+waiting workers are woken, and a stage 2 that starts later automatically gets
+only the remaining memory (~290MB), so the steady state returns to 4 workers.
+Operational conclusion: after a restart verify the load and that all four
+workers are back; consider staggered restarts only if the box sits at 2 workers
+for a long time — do not change `Memory` for this.
