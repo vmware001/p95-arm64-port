@@ -209,6 +209,9 @@ void estimate_pairing (
 	double	B1_min, B1_max, B2_ratio, B2_ratio_min, B2_ratio_max, multiplier, multiplier_min, multiplier_max;
 	struct pair_data a, b, c, d;
 
+	// Defend against a zero B1 (e.g., a save file whose first_relocatable was never set).  log(0) below
+	// would produce a NaN pairing percentage which in turn produces a NaN/garbage pairmap size.
+	if (B1 == 0) B1 = 1;
 	ASSERTG (B1 > 0);
 
 	// Select which D benchmark to use.  Different D benchmarks are needed because second-missing-prime affects the quantity of
@@ -837,11 +840,15 @@ int fill_pairmap (			/* Generate a pairing map */
 
 	{
 		float	pair_pct, timing;
-		double	est_numprimes;
+		double	est_numprimes, size_estimate;
 		estimate_pairing (11, first_relocatable, B2_end, totrels, numrels, &pair_pct, &timing);
 		est_numprimes = primes_less_than (B2_end) - primes_less_than (B2_start);
 		est_numprimes += primes_less_than (last_relocatable) - primes_less_than (first_relocatable);
-		*pairmap_size = (uint64_t) (est_numprimes * (1.0 - pair_pct / 2) * 1.1);	// An extra 10% for good measure
+		size_estimate = est_numprimes * (1.0 - pair_pct / 2) * 1.1;	// An extra 10% for good measure
+		// Guard against NaN, negative or absurdly small size estimates.  A zero sized pairmap makes the
+		// grow loop below realloc an invalid pointer (observed as a SIGSEGV with a corrupt/legacy ECM save file).
+		if (!(size_estimate >= 1000.0)) size_estimate = 1000.0;
+		*pairmap_size = (uint64_t) size_estimate;
 		*pairmap = (uint8_t *) realloc (*pairmap, (size_t) *pairmap_size);
 		if (*pairmap == NULL) goto oom;
 	}

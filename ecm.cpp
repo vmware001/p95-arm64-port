@@ -6110,6 +6110,7 @@ double ecm_stage2_impl (
 {
 	uint64_t numvals;					/* Number of gwnums we can allocate */
 	struct ecm_stage2_cost_data cost_data;			/* Data passed to and returned from ECM costing function */
+	int	old_stage2_type = ecmdata->stage2_type;		/* Stage 2 type before selecting a new plan */
 
 /* Figure out how many gwnum values fit in our memory limit. */
 
@@ -6201,7 +6202,12 @@ double ecm_stage2_impl (
 		ecmdata->totrels = (int) cost_data.c.totrels;
 		memcpy (ecmdata->relp_sets, cost_data.c.relp_sets, sizeof (ecmdata->relp_sets));
 		ecmdata->max_pairmap_Dsections = cost_data.c.max_pairmap_Dsections;
-		if (ecmdata->state < ECM_STATE_STAGE2 || ecmdata->last_relocatable > ecmdata->B2_start) ecmdata->last_relocatable = ecmdata->B2_start;
+		/* last_relocatable is only meaningful when we are continuing the save file's prime pairing stage 2. */
+		/* When the save file's stage 2 was polymult (last_relocatable was never set, so it is zero) or we are */
+		/* starting stage 2 from scratch, it must be reset to B2_start.  Otherwise fill_pairmap is called with */
+		/* first_relocatable > last_relocatable == 0, gets sanitized to first_relocatable == 0, and the pairing */
+		/* percentage estimate divides by log(0) producing a NaN pairmap size (SIGSEGV on some ARM64 builds). */
+		if (ecmdata->state < ECM_STATE_STAGE2 || old_stage2_type != ECM_STAGE2_PAIRING || ecmdata->last_relocatable > ecmdata->B2_start) ecmdata->last_relocatable = ecmdata->B2_start;
 	} else {
 		ecmdata->poly_size = cost_data.c.numrels;
 		ecmdata->Ftree_polys_in_mem = cost_data.Ftree_polys_in_mem;
