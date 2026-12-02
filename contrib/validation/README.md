@@ -116,3 +116,13 @@ mprime's stage-2 selection and checkpointing.
 - Timing measurements must be taken with the farm paused
   (`kill -STOP $(cat mprime.pid)`, then `kill -CONT` **in all cases**), and
   `taskset` on toybox Android takes a bitmask (`taskset 4` = CPU2), not `-c`.
+
+## Regression fixtures for fixed crashes
+
+`ecm-stage2-replan-regression/` holds the 52 KB ECM stage-2 save file that
+used to crash every ARM64 build with SIGSEGV while resuming it (a polymult
+stage-2 save re-planned as prime pairing; see that directory's README for the
+root cause and reproduction steps).  That crash cost the farm a morning of
+crash-looping, so the fixture is kept to make the fix cheap to check on any
+future rebuild.
+
