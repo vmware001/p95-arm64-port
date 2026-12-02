@@ -37,12 +37,23 @@ because its BIF class is what the patch maps to.
    `GW_FFT_IMPL` support): 400 iterations × 4 checks = **1600 exact checks**,
    `fails=0`, at each of 264169, 291143 (near the boundary) and 297700 (top of
    14K coverage).  Each run confirms `fftlen=14336`.
+   Two further per-implementation runs (300 iterations, 1200 checks each, also
+   `fails=0`): the **P4 14K kernel** (`GW_FFT_IMPL=2` at 264169, the one a
+   benchmark database could select instead of CORE) and the **farm's current
+   exponent** M267643 on the CORE kernel (`GW_FFT_IMPL=1`).
 2. **End-to-end known answers** (`contrib/validation/mprime_known_results.sh`
    with the rebuilt client): `M1277` composite, `M11213`/`M19937` probable
    prime, Gerbicz checks passed, no roundoff/error lines.
 3. **Full-client FFT selection**: mprime's own log reports
    `Using type-0 FFT length 14K, Pass1=56, Pass2=256, clm=4` for M264169.
 4. **Boundary behaviour**: auto-select 14K at M291143, 16K at M300000.
+
+Known limits of this change: the zero-padded path (`k > 1`, tiny `n` or
+`|c| > 1`) is not exercised, because the farm only runs `k=1, b=2, c=-1`, where
+gwnum never generates a zero-padded candidate.  Negacyclic DWT (`c > 0`) has
+no 14336 entry in its own table, so the patch cannot affect it, and the
+ECM/P-1 stage-2 Montgomery path requires cyclic and negacyclic FFTs of the same
+length, so it stays on 16K.
 
 ## The patch
 
