@@ -6,7 +6,8 @@
 //   timeB_ms=<x>            (timed loop, operand = full-size pseudo-random)
 //   digest=<16 hex digits>  (FNV-1a-64 over raw FFT doubles + giant limbs of
 //                            several full-size multiply results)
-// Env: PROFILE_US=<n> -> additionally sample PCs during an extra timed loop
+// Env: GW_FFT_IMPL=<n> -> force the nth FFT implementation (default: auto).
+//      PROFILE_US=<n> -> additionally sample PCs during an extra timed loop
 //      and dump them to stderr.
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,9 +46,14 @@ int main(int argc, char **argv) {
 
     gwhandle gw;
     gwinit(&gw);
+    /* Optional nth-implementation selection for non-default FFT A/B tests. */
+    const char *impl_env = getenv("GW_FFT_IMPL");
+    if (impl_env && atoi(impl_env) > 0) gw.bench_pick_nth_fft = atoi(impl_env);
     if (gwsetup(&gw, 1, 2, n, -1)) { fprintf(stderr, "gwsetup failed\n"); return 1; }
     unsigned long fftlen = gwfftlen(&gw);
-    printf("fftlen=%lu\n", fftlen);
+    char fft_desc[256];
+    gwfft_description(&gw, fft_desc);
+    printf("impl=%s fftlen=%lu desc=%s\n", impl_env ? impl_env : "auto", fftlen, fft_desc);
 
     gwnum x = gwalloc(&gw), z = gwalloc(&gw), y = gwalloc(&gw);
     dbltogw(&gw, 3.0, x);

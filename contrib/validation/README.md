@@ -50,6 +50,16 @@ Run (on the box):
 
 Expected: every line ends in `ALL_EXACT`, exit code 0.
 
+To validate a *non-default* FFT implementation (e.g. checking that a table
+change selects a different kernel), set `GW_FFT_IMPL=<n>` to force the n-th
+implementation of that FFT length.  The harness still requires every recovered
+integer to match GMP exactly, so an alternate kernel that is merely different
+(different FFT length, radix, or layout) is accepted as long as it is exact:
+
+```
+GW_FFT_IMPL=1 ./exact_strict 264169 400    # forced 14K FFT on ARM64
+```
+
 ## Layer 2 — end-to-end PRP against known historical answers (`mprime_known_results.sh`)
 
 Runs the *complete* client (FFT + carries + Gerbicz check + result reporting)

@@ -744,6 +744,15 @@ int calculate_bif (
 		break;
 	}
 
+#if defined(__aarch64__)
+	/* RK3528 Cortex-A53 measurements (M264169, interleaved full-size
+	   multiplies) show the existing 14K hg kernel is 6.6% faster than
+	   the default 16K r4 kernel.  The x86-oriented table otherwise skips
+	   14K because it has no BIF_CORE2 entry.  Reuse its CORE/BIF_I7 entry
+	   only on the measured A53; other ARM64 CPUs retain the old choice. */
+	if (fftlen == 14336 && CPU_MODEL == 0xD03) retval = BIF_I7;
+#endif
+
 /* We never implemented FMA3 FFTs for 32-bit builds (lack of YMM registers). */
 
 #ifdef FP80_ENABLE

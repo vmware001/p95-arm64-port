@@ -323,6 +323,34 @@ in-order Cortex-A53 is instruction/latency limited rather than optimization limi
 Further speedups would need hand-written NEON kernels (est. 1.5–2x for a 2-way TF
 Montgomery; ~1.2–1.5x for gwnum FFT), still 1–2 orders of magnitude behind a GPU.
 
+### FFT selection tuning: +6.6% on 256K–297K exponents (2026-12)
+The kernels were already at the machine's rate, but the *selection table* was not:
+`multtable2.h` mirrors the x86 "best implementation for" classes, and its 14K entry
+only has CORE/P4 variants.  ARM64 maps to `BIF_CORE2`, so the 14K kernels — already
+compiled into the shipped binary — were never selectable and every 256K–297K
+exponent paid for the larger 16K FFT.
+
+Measured on the RK3528 with the farm frozen, full-size operands, 7 interleaved
+rounds of 1500 multiplies (`contrib/experiments/fft-selection-14k/`):
+
+| selection | FFT | median ms/multiply | throughput |
+|---|---|---|---|
+| auto (16K) | 16K, Pass1=64 | 1.0587 | baseline |
+| forced 14K CORE | 14K, Pass1=56 | 0.9928 | **+6.64%** |
+| forced 14K P4 | 14K, Pass1=56 | 0.9917 | +6.76% |
+
+`calculate_bif()` now maps 14K to `BIF_I7` on Cortex-A53 only (`CPU_MODEL == 0xD03`,
+the MIDR part number), leaving x86 and other ARM64 cores unchanged.  Validation:
+1600 GMP bit-exact checks per exponent at 264169, 291143 and 297700 (all exact),
+mprime's known-answer PRP tests (`contrib/validation/`), and a full-client run that
+logs `Using type-0 FFT length 14K` and completes P-1 stage 1+2 cleanly.  The farm's
+current work (M209939, 10K FFT) is unaffected; the gain applies to the next
+256K–297K assignments.
+
+Two related experiments were measured and **not** adopted: a 128-bit ARM64 polymult
+FMA variant (exact but 0.3–0.4% *slower*) and the 10K FFT (only two implementations,
+auto already picks the faster one).  See the experiment README for details.
+
 ## ECM stage 2 fixed (2026-11-09)
 
 Root cause of the ECM stage-2 SIGSEGV (addr=0x0 inside `mQ_preinit_array`'s std::map

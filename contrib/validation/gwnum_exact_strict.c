@@ -90,6 +90,9 @@ int main(int argc, char **argv)
 
     gwhandle gw;
     gwinit(&gw);
+    /* Optional nth-implementation selection for validating non-default FFTs. */
+    const char *impl_env = getenv("GW_FFT_IMPL");
+    if (impl_env && atoi(impl_env) > 0) gw.bench_pick_nth_fft = atoi(impl_env);
     if (gwsetup(&gw, 1, 2, n, -1)) { fprintf(stderr, "gwsetup failed\n"); return 1; }
 
     gwnum x = gwalloc(&gw), y = gwalloc(&gw), z = gwalloc(&gw);
